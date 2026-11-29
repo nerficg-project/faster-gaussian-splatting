@@ -8,6 +8,7 @@ import numpy as np
 import Framework
 from Cameras.Perspective import PerspectiveCamera
 from CudaUtils.MortonEncoding import morton_encode
+from CudaUtils.MultinomialSampling import multinomial
 from Datasets.Base import BaseDataset
 from Datasets.utils import BasicPointCloud
 from Logging import Logger
@@ -386,7 +387,7 @@ class Gaussians(torch.nn.Module):
             dead_indices = torch.where(dead_mask)[0]
             alive_indices = torch.where(~dead_mask)[0]
             opacities = self.opacities.flatten()
-            sampled_indices = torch.multinomial(opacities[alive_indices], n_dead_gaussians, replacement=True)
+            sampled_indices = multinomial(opacities[alive_indices], n_dead_gaussians)
             sampled_indices = alive_indices[sampled_indices]
 
             # compute the adjusted opacities and scales
@@ -432,7 +433,7 @@ class Gaussians(torch.nn.Module):
         if n_added_gaussians > 0:
             # sample existing Gaussians to duplicate, with probability proportional to opacity
             opacities = self.opacities.flatten()
-            sampled_indices = torch.multinomial(opacities, n_added_gaussians, replacement=True)
+            sampled_indices = multinomial(opacities, n_added_gaussians)
 
             # compute the adjusted opacities and scales
             _, inverse, counts_per_unique = sampled_indices.unique(sorted=False, return_inverse=True, return_counts=True)
