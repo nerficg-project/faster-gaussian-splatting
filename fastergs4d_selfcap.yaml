@@ -1,0 +1,116 @@
+GLOBAL:
+    LOG_LEVEL: 2
+    GPU_INDICES:
+    - 0
+    RANDOM_SEED: 0
+    ANOMALY_DETECTION: false
+    FILTER_WARNINGS: true
+    METHOD_TYPE: FasterGS4D
+    DATASET_TYPE: SelfCap
+MODEL:
+    SH_DEGREE: 3
+    PPISP:
+        USE: true
+        CONTROLLER_TRAINING_STEPS: 0  # input from static multi-view video rigs, where per-camera controllers do not make sense
+        CONTROLLER_DISTILLATION: true
+RENDERER:
+    SCALE_MODIFIER: 1.0
+    RENDER_DIFFUSE: true
+    RENDER_SPECULAR: true
+TRAINING:
+    LOAD_CHECKPOINT: null
+    MODEL_NAME: fastergs4d_selfcap
+    NUM_ITERATIONS: 30_000
+    RUN_VALIDATION: false
+    DATA:
+        PRELOADING_LEVEL: 0  # 2: store training images in VRAM, 1: in RAM, 0: no preloading
+        FIELDS: []
+        PRECOMPUTE_RAYS: false
+        RAYS_TO_DEVICE: true
+    BACKUP:
+        FINAL_CHECKPOINT: true
+        RENDER_TESTSET: true
+        RENDER_TRAINSET: false
+        RENDER_VALSET: false
+        INTERMEDIATE_RENDERINGS: true
+        VISUALIZE_ERRORS: false
+        INTERVAL: -1
+        TRAINING_STATE: false
+    TIMING:
+        ACTIVATE: true
+        INCLUDE_DATALOADING_IN_TOTAL: false
+        INCLUDE_PRETRAINING_IN_TOTAL: false
+        INCLUDE_POSTTRAINING_IN_TOTAL: false
+    WANDB:
+        ACTIVATE: false
+        ENTITY: null
+        PROJECT: faster_gs
+        LOG_IMAGES: true
+        INDEX_VALIDATION: -1
+        INDEX_TRAINING: -1
+        INTERVAL: 500
+        SWEEP_MODE:
+            ACTIVE: false
+            START_ITERATION: 999
+            ITERATION_STRIDE: 1000
+            NUM_IMAGES: -1
+    WRITE_VRAM_STATS: true
+    GUI:
+        ACTIVATE: true
+        RENDER_INTERVAL: 10
+        GUI_STATUS_ENABLED: true
+        GUI_STATUS_INTERVAL: 20
+        SKIP_GUI_SETUP: false
+        FPS_ROLLING_AVERAGE_SIZE: 100
+    BATCH_SIZE: 4
+    BATCH_SAMPLING_MODE: random  # 'random', 'distinct' (unique timestamps per batch), or 'stratified' (one per contiguous time range)
+    DENSIFICATION_START_ITERATION: 600  # while official code states 500, densification actually starts at 600 there
+    DENSIFICATION_END_ITERATION: 14_900  # while official code states 15000, densification actually stops at 14900 there
+    DENSIFICATION_INTERVAL: 100
+    DENSIFICATION_GRAD_THRESHOLD: 0.0002
+    DENSIFICATION_PERCENT_DENSE: 0.01
+    MAX_PRIMITIVES: 2_500_000  # -1 = no cap
+    OPACITY_RESET_INTERVAL: 3_000
+    EXTRA_OPACITY_RESET_ITERATION: 500
+    MORTON_ORDERING_INTERVAL: 5_000  # lowering to 2500 or 1000 may improve performance when number of Gaussians is high
+    MORTON_ORDERING_END_ITERATION: 15_000
+    USE_RANDOM_BACKGROUND_COLOR: false  # prevents the model from overfitting to the background color
+    FIT_UNSEEN_CAMERA_PPISP: true  # if True, PPISP is fitted to the test cameras unseen during training (e.g., N3DV cam00) for 5000 steps after training
+    MIN_OPACITY_AFTER_TRAINING: 0.00392156862745098
+    RANDOM_INITIALIZATION:
+        FORCE: false  # if True, the point cloud from the dataset will be ignored
+        N_POINTS: 100_000  # number of random points to be sampled within the scene bounding box
+        ENABLE_CARVING: true  # removes points that are never in-frustum in any training view
+        CARVING_IN_ALL_FRUSTUMS: false  # removes points not in-frustum in all views
+        CARVING_ENFORCE_ALPHA: false  # removes points that project to a pixel with alpha=0 in any view where the point is in-frustum
+    LOSS:
+        LAMBDA_L1: 0.8  # weight for the per-pixel L1 loss on the rgb image
+        LAMBDA_DSSIM: 0.2  # weight for the DSSIM loss on the rgb image
+    OPTIMIZER:
+        LEARNING_RATE_MEANS_INIT: 0.00016
+        LEARNING_RATE_MEANS_FINAL: 1.6e-06
+        LEARNING_RATE_MEANS_MAX_STEPS: 30000
+        LEARNING_RATE_TEMPORAL_MEANS: 0.024  # in frames per step
+        LEARNING_RATE_SH_COEFFICIENTS_0: 0.0025
+        LEARNING_RATE_SH_COEFFICIENTS_REST: 0.000125  # 0.0025 / 20
+        LEARNING_RATE_OPACITIES: 0.05
+        LEARNING_RATE_SCALES: 0.005
+        LEARNING_RATE_ROTATIONS: 0.001
+DATASET:
+    PATH: dataset/selfcap_ftgs/dance1
+    IMAGE_SCALE_FACTOR: null
+    NORMALIZE_CUBE: null
+    NORMALIZE_RECENTER: false
+    BACKGROUND_COLOR:
+    - 0.0
+    - 0.0
+    - 0.0
+    NEAR_PLANE: 1.0
+    FAR_PLANE: 20.0
+    CALIBRATION_NEAR_FAR: true  # use the near/far planes from extri.yml instead of NEAR_PLANE/FAR_PLANE
+    WINDOW: null  # 'short', 'medium', or 'long' MoRel window, null = all frames
+    MAX_FRAMES: -1
+    FRAME_INDEX: null  # if set, loads only this frame of the window as a static scene
+    TEST_CAMERA: null  # null = test camera from the metadata
+    POINTCLOUD_STEP: 0  # static points only
+    EVAL_MODE: true
