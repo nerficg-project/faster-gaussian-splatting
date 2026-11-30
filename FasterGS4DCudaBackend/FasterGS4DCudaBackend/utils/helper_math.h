@@ -44,6 +44,12 @@
 
 #include "cuda_runtime.h"
 
+// HIP provides built-in vector type operators (float2/3/4 +,-,*,/,+=,-=,*=,/=).
+// On HIP we skip the operator definitions below to avoid ambiguous overloads.
+#if defined(__HIP_PLATFORM_AMD__) || defined(USE_ROCM)
+#define HELPER_MATH_SKIP_VECTOR_OPS
+#endif
+
 typedef unsigned int uint;
 typedef unsigned short ushort;
 
@@ -263,8 +269,11 @@ inline __host__ __device__ uint4 make_uint4(int4 a)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// negate
+// negate, add, subtract, multiply, divide operators
+// HIP provides these for float2/3/4, int2/3/4, uint2/3/4 via HIP_vector_type.
 ////////////////////////////////////////////////////////////////////////////////
+
+#ifndef HELPER_MATH_SKIP_VECTOR_OPS
 
 inline __host__ __device__ float2 operator-(float2 &a)
 {
@@ -1054,6 +1063,8 @@ inline __host__ __device__ float4 operator/(float b, float4 a)
 {
     return make_float4(b / a.x, b / a.y, b / a.z, b / a.w);
 }
+
+#endif // HELPER_MATH_SKIP_VECTOR_OPS
 
 ////////////////////////////////////////////////////////////////////////////////
 // min
