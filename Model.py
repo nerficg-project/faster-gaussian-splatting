@@ -281,9 +281,17 @@ class Gaussians(torch.nn.Module):
         """Resets the densification info buffers to zero."""
         self._densification_info = torch.zeros((2, self._spatial_means.shape[0]), dtype=torch.float32, device='cuda')
 
-    def adaptive_density_control(self, grad_threshold: float, min_opacity: float, prune_large_gaussians: bool) -> None:
+    def adaptive_density_control(self, grad_threshold: float, min_opacity: float, prune_large_gaussians: bool, max_primitives: int) -> None:
         """Densify Gaussians and prune those that are not visible or too large."""
         densification_mask = self.densification_info[1] >= grad_threshold * self.densification_info[0].clamp_min(1.0)
+        if max_primitives > 0:
+            # only densify the candidates with the largest gradients that fit within the cap
+            budget = max(max_primitives - self._spatial_means.shape[0], 0)
+            if densification_mask.sum().item() > budget:
+                grads = self.densification_info[1] / self.densification_info[0].clamp_min(1.0)
+                selected = torch.topk(torch.where(densification_mask, grads, -1.0), budget).indices
+                densification_mask.zero_()
+                densification_mask[selected] = True
         is_small = torch.max(self._spatial_scales, dim=1).values <= math.log(self.percent_dense * self.training_cameras_extent)
 
         # duplicate small gaussians

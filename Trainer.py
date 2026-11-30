@@ -23,6 +23,7 @@ from Optim.Samplers.TorchLoader import get_batch_iterator, get_torch_dataloader
     DENSIFICATION_INTERVAL=100,
     DENSIFICATION_GRAD_THRESHOLD=0.0002,
     DENSIFICATION_PERCENT_DENSE=0.01,
+    MAX_PRIMITIVES=-1,  # -1 = no cap
     OPACITY_RESET_INTERVAL=3_000,
     EXTRA_OPACITY_RESET_ITERATION=500,
     MORTON_ORDERING_INTERVAL=5_000,  # lowering to 2500 or 1000 may improve performance when number of Gaussians is high
@@ -118,7 +119,7 @@ class FasterGS4DTrainer(GuiTrainer):
     @torch.no_grad()
     def densify(self, iteration: int, _) -> None:
         """Apply densification."""
-        self.model.gaussians.adaptive_density_control(self.DENSIFICATION_GRAD_THRESHOLD, 0.005, iteration > self.OPACITY_RESET_INTERVAL)
+        self.model.gaussians.adaptive_density_control(self.DENSIFICATION_GRAD_THRESHOLD, 0.005, iteration > self.OPACITY_RESET_INTERVAL, self.MAX_PRIMITIVES)
         if iteration < self.DENSIFICATION_END_ITERATION:
             self.model.gaussians.reset_densification_info()
         if self.requires_empty_cache:
