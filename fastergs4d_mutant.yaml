@@ -59,6 +59,7 @@ TRAINING:
         SKIP_GUI_SETUP: false
         FPS_ROLLING_AVERAGE_SIZE: 100
     BATCH_SIZE: 4
+    BATCH_SAMPLING_MODE: random  # 'random', 'distinct' (unique timestamps per batch), or 'stratified' (one per contiguous time range)
     DENSIFICATION_START_ITERATION: 600  # while official code states 500, densification actually starts at 600 there
     DENSIFICATION_END_ITERATION: 14_900  # while official code states 15000, densification actually stops at 14900 there
     DENSIFICATION_INTERVAL: 100

@@ -10,12 +10,14 @@ from Methods.Base.GuiTrainer import GuiTrainer
 from Methods.Base.utils import pre_training_callback, training_callback, post_training_callback
 from Methods.FasterGS4D.Loss import FasterGS4DLoss
 from Methods.FasterGS4D.utils import enable_expandable_segments, carve
-from Optim.Samplers.DatasetSamplers import DatasetSampler
+from Optim.Samplers.DatasetSamplers import DatasetSampler, TemporalDatasetSampler
+from Optim.Samplers.TorchLoader import get_batch_iterator, get_torch_dataloader
 
 
 @Framework.Configurable.configure(
     NUM_ITERATIONS=30_000,
     BATCH_SIZE=1,
+    BATCH_SAMPLING_MODE='random',  # 'random', 'distinct' (unique timestamps per batch), or 'stratified' (one per contiguous time range)
     DENSIFICATION_START_ITERATION=600,  # while official code states 500, densification actually starts at 600 there
     DENSIFICATION_END_ITERATION=14_900,  # while official code states 15000, densification actually stops at 14900 there
     DENSIFICATION_INTERVAL=100,
@@ -60,13 +62,21 @@ class FasterGS4DTrainer(GuiTrainer):
                 Logger.log_info('using "expandable_segments:True" with the torch cuda memory allocator')
         super().__init__(**kwargs)
         self.train_sampler = None
+        self.train_loader = None
         self.loss = FasterGS4DLoss(loss_config=self.LOSS)
 
     @pre_training_callback(priority=50)
     @torch.no_grad()
     def create_sampler(self, _, dataset: 'BaseDataset') -> None:
-        """Creates the sampler."""
-        self.train_sampler = DatasetSampler(dataset=dataset.train(), random=True)
+        """Creates the sampler and the batch iterator, a torch dataloader unless the data is preloaded."""
+        if self.BATCH_SAMPLING_MODE == 'random':
+            self.train_sampler = DatasetSampler(dataset=dataset.train(), random=True)
+        else:
+            self.train_sampler = TemporalDatasetSampler(dataset=dataset.train(), batch_size=self.BATCH_SIZE, mode=self.BATCH_SAMPLING_MODE)
+        if self.DATA.PRELOADING_LEVEL == 0:
+            self.train_loader = get_torch_dataloader(list(dataset.train()), self.train_sampler, self.DATA.FIELDS, self.BATCH_SIZE)
+        else:
+            self.train_loader = get_batch_iterator(self.train_sampler, dataset, self.BATCH_SIZE)
 
     @pre_training_callback(priority=40)
     @torch.no_grad()
@@ -149,9 +159,7 @@ class FasterGS4DTrainer(GuiTrainer):
         if iteration < self.DENSIFICATION_END_ITERATION:
             new_densification_info = torch.zeros_like(self.model.gaussians.densification_info)
 
-        for _ in range(self.BATCH_SIZE):
-            # get random view
-            view = self.train_sampler.get(dataset=dataset)['view']
+        for view in next(self.train_loader):
             # render
             bg_color = torch.rand_like(view.camera.background_color) if self.USE_RANDOM_BACKGROUND_COLOR else view.camera.background_color
             image, densification_info_single = self.renderer.render_image_training(
