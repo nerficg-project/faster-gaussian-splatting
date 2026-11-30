@@ -36,7 +36,7 @@ if int(torch.__version__.split('.')[0]) < 2:  # torch 1.x defaults to C++14
 if ENABLE_FASTMATH:
     cxx_flags.append('-O3')
     nvcc_flags.append('-O3')
-    nvcc_flags.append('-use_fast_math')
+    nvcc_flags.append('-ffast-math' if torch.version.hip is not None else '-use_fast_math')
 if ENABLE_NVCC_LINEINFO:
     nvcc_flags.append('-lineinfo')
 
