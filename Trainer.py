@@ -28,6 +28,7 @@ from Optim.Samplers.TorchLoader import get_batch_iterator, get_torch_dataloader
     MORTON_ORDERING_INTERVAL=5_000,  # lowering to 2500 or 1000 may improve performance when number of Gaussians is high
     MORTON_ORDERING_END_ITERATION=15_000,
     USE_RANDOM_BACKGROUND_COLOR=False,  # prevents the model from overfitting to the background color
+    FIT_UNSEEN_CAMERA_PPISP=True,  # if True, PPISP is fitted to the test cameras unseen during training (e.g., N3DV cam00) for 5000 steps after training
     MIN_OPACITY_AFTER_TRAINING=1 / 255,
     RANDOM_INITIALIZATION=Framework.ConfigParameterList(
         FORCE=False,  # if True, the point cloud from the dataset will be ignored
@@ -63,7 +64,7 @@ class FasterGS4DTrainer(GuiTrainer):
         super().__init__(**kwargs)
         self.train_sampler = None
         self.train_loader = None
-        self.loss = FasterGS4DLoss(loss_config=self.LOSS)
+        self.loss = None
 
     @pre_training_callback(priority=50)
     @torch.no_grad()
@@ -107,6 +108,9 @@ class FasterGS4DTrainer(GuiTrainer):
         self.model.gaussians.initialize_from_point_cloud(point_cloud, min_timestamp, max_timestamp)
         self.model.gaussians.training_setup(self, radius)
         self.model.gaussians.reset_densification_info()
+        if self.model.ppisp is not None:
+            self.model.ppisp.initialize(dataset, self.NUM_ITERATIONS)
+        self.loss = FasterGS4DLoss(loss_config=self.LOSS, model=self.model)
 
     @training_callback(priority=110, start_iteration=1000, iteration_stride=1000)
     @torch.no_grad()
@@ -187,6 +191,8 @@ class FasterGS4DTrainer(GuiTrainer):
         # optimizer step
         self.model.gaussians.optimizer.step()
         self.model.gaussians.optimizer.zero_grad()
+        if self.model.ppisp is not None:
+            self.model.ppisp.step()
 
     @training_callback(active='WANDB.ACTIVATE', priority=10, iteration_stride='WANDB.INTERVAL')
     @torch.no_grad()
@@ -200,7 +206,7 @@ class FasterGS4DTrainer(GuiTrainer):
 
     @post_training_callback(priority=1000)
     @torch.no_grad()
-    def finalize(self, *_) -> None:
+    def finalize(self, _, dataset: 'BaseDataset') -> None:
         """Clean up after training."""
         n_gaussians = self.model.gaussians.training_cleanup(min_opacity=self.MIN_OPACITY_AFTER_TRAINING)
         Logger.log_info(f'final number of Gaussians: {n_gaussians:,}')
@@ -209,3 +215,56 @@ class FasterGS4DTrainer(GuiTrainer):
                 f'Final number of Gaussians: {n_gaussians:,}\n\n'
                 f'N_Gaussians:{n_gaussians}'
             )
+        if self.model.ppisp is not None and self.model.ppisp.config.controller_distillation:
+            with torch.enable_grad():
+                self.model.train()
+                dataset.train()
+                self.loss.train()
+                views = (view for batch in self.train_loader for view in batch)
+                for _ in Logger.log_progress(range(self.model.ppisp.config.controller_training_steps), desc='distilling PPISP controller'):
+                    # get random view
+                    view = next(views)
+                    # render
+                    image = self.renderer.ppisp_controller_distillation(view=view)
+                    # calculate loss
+                    # compose gt with background color if needed  # FIXME: integrate into data model
+                    rgb_gt = view.rgb
+                    if (alpha_gt := view.alpha) is not None:
+                        rgb_gt = apply_background_color(rgb_gt, alpha_gt, view.camera.background_color)
+                    loss = self.loss(image, rgb_gt)
+                    # backward
+                    loss.backward()
+                    # optimizer step
+                    self.model.ppisp.step()
+        if self.model.ppisp is not None and self.FIT_UNSEEN_CAMERA_PPISP and self.model.ppisp.add_cameras(dataset.test(), 5_000):
+            Logger.log_warning(
+                'fitting PPISP to the test cameras not seen during training with the scene frozen:\n'
+                '\t-> test metrics measure actual reconstruction quality independent of camera settings\n'
+                '\t-> comparisons (e.g., in papers) are only fair if baselines are evaluated the same way'
+            )
+            with torch.enable_grad():
+                self.model.train()
+                self.loss.train()
+                self.loss.update_loss_weight('PPISP_REGULARIZATION', 0.0)  # explicitly added below isolating new params
+                test_sampler = DatasetSampler(dataset=dataset.test(), random=True)
+                if self.DATA.PRELOADING_LEVEL == 0:
+                    test_loader = get_torch_dataloader(list(dataset.test()), test_sampler, ['rgb', 'alpha'], 1)
+                else:
+                    test_loader = get_batch_iterator(test_sampler, dataset, 1)
+                for _ in Logger.log_progress(range(5_000), desc='fitting PPISP parameters of unseen cameras'):
+                    # get random view
+                    view = next(test_loader)[0]
+                    # render
+                    image = self.renderer.ppisp_controller_distillation(view=view)
+                    # calculate loss
+                    # compose gt with background color if needed  # FIXME: integrate into data model
+                    rgb_gt = view.rgb
+                    if (alpha_gt := view.alpha) is not None:
+                        rgb_gt = apply_background_color(rgb_gt, alpha_gt, view.camera.background_color)
+                    loss = self.loss(image, rgb_gt) + self.model.ppisp.get_regularization_loss_unseen()
+                    # backward
+                    loss.backward()
+                    # optimizer step
+                    self.model.ppisp.step()
+        if self.model.ppisp is not None:
+            self.model.ppisp.create_report(self.output_directory)

@@ -79,6 +79,8 @@ class FasterGS4DRenderer(BaseRenderer):
             densification_info=densification_info,
             rasterizer_settings=extract_settings(view, self.model.gaussians.active_sh_bases, bg_color),
         )
+        if self.model.ppisp is not None:
+            image = self.model.ppisp(image, view)
         return image, densification_info
 
     @torch.no_grad()
@@ -97,8 +99,30 @@ class FasterGS4DRenderer(BaseRenderer):
             densification_info=torch.empty(0),
             rasterizer_settings=extract_settings(view, self.model.gaussians.active_sh_bases, view.camera.background_color),
         )
-        image = image.clamp(0.0, 1.0)
+        if self.model.ppisp is not None:
+            image = self.model.ppisp(image, view)
+        else:
+            image = image.clamp(0.0, 1.0)
         return {'rgb': image if to_chw else image.permute(1, 2, 0)}
+
+    def ppisp_controller_distillation(self, view: View) -> torch.Tensor:
+        """Renders an image for a given view where only the PPISP module will receive gradients."""
+        with torch.no_grad():
+            image = diff_rasterize(
+                spatial_means=self.model.gaussians.spatial_means,
+                temporal_means=self.model.gaussians.temporal_means,
+                spatial_scales=self.model.gaussians.raw_spatial_scales,
+                temporal_scales=self.model.gaussians.raw_temporal_scales,
+                left_isoclinic_rotations=self.model.gaussians.raw_left_isoclinic_rotations,
+                right_isoclinic_rotations=self.model.gaussians.raw_right_isoclinic_rotations,
+                opacities=self.model.gaussians.raw_opacities,
+                sh_coefficients_0=self.model.gaussians.sh_coefficients_0,
+                sh_coefficients_rest=self.model.gaussians.sh_coefficients_rest,
+                densification_info=torch.empty(0),
+                rasterizer_settings=extract_settings(view, self.model.gaussians.active_sh_bases, view.camera.background_color),
+            )
+        image = self.model.ppisp(image, view)
+        return image
 
     def postprocess_outputs(self, outputs: dict[str, torch.Tensor], *_) -> dict[str, torch.Tensor]:
         """Postprocesses the model outputs, returning tensors of shape 3xHxW."""

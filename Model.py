@@ -15,6 +15,7 @@ from Methods.FasterGS4D.FasterGS4DCudaBackend import FusedAdam
 from Optim.adam_utils import replace_param_group_data, prune_param_groups, extend_param_groups, sort_param_groups
 from Optim.lr_utils import LRDecayPolicy
 from Optim.knn_utils import compute_root_mean_squared_knn_distances
+from Optim.ppisp import PPISPWrapper
 
 
 class Gaussians(torch.nn.Module):
@@ -417,6 +418,11 @@ class Gaussians(torch.nn.Module):
 
 @Framework.Configurable.configure(
     SH_DEGREE=3,
+    PPISP=Framework.ConfigParameterList(
+        USE=False,
+        CONTROLLER_TRAINING_STEPS=0,  # input from static multi-view video rigs, where per-camera controllers do not make sense
+        CONTROLLER_DISTILLATION=True,
+    ),
 )
 class FasterGS4DModel(BaseModel):
     """Defines the FasterGS4D model."""
@@ -424,11 +430,14 @@ class FasterGS4DModel(BaseModel):
     def __init__(self, name: str = None) -> None:
         super().__init__(name)
         self.gaussians: Gaussians | None = None
+        self.ppisp: PPISPWrapper | None = None
 
     def build(self) -> 'FasterGS4DModel':
         """Builds the model."""
         pretrained = self.num_iterations_trained > 0
         self.gaussians = Gaussians(self.SH_DEGREE, pretrained)
+        if self.PPISP.USE:
+            self.ppisp = PPISPWrapper(self.PPISP)
         return self
 
     def get_ply_dict(self) -> dict[str, np.ndarray | list[str]]:

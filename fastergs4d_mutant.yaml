@@ -9,6 +9,10 @@ GLOBAL:
     DATASET_TYPE: DNeRF
 MODEL:
     SH_DEGREE: 3
+    PPISP:
+        USE: false
+        CONTROLLER_TRAINING_STEPS: 5_000
+        CONTROLLER_DISTILLATION: true
 RENDERER:
     SCALE_MODIFIER: 1.0
     RENDER_DIFFUSE: true
@@ -70,6 +74,7 @@ TRAINING:
     MORTON_ORDERING_INTERVAL: 5_000  # lowering to 2500 or 1000 may improve performance when number of Gaussians is high
     MORTON_ORDERING_END_ITERATION: 15_000
     USE_RANDOM_BACKGROUND_COLOR: false  # prevents the model from overfitting to the background color
+    FIT_UNSEEN_CAMERA_PPISP: true  # if True, PPISP is fitted to the test cameras unseen during training (e.g., N3DV cam00) for 5000 steps after training
     MIN_OPACITY_AFTER_TRAINING: 0.00392156862745098
     RANDOM_INITIALIZATION:
         FORCE: false  # if True, the point cloud from the dataset will be ignored
