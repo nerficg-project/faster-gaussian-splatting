@@ -89,6 +89,7 @@ TRAINING:
         FILTER_VARIANCE: 0.2
     USE_RANDOM_BACKGROUND_COLOR: false  # prevents the model from overfitting to the background color
     MIN_OPACITY_AFTER_TRAINING: 0.00392156862745098
+    USE_DENSE_INITIALIZATION: false  # if True, dense triangulated points are added to the initialization as in the EDGS paper
     RANDOM_INITIALIZATION:
         FORCE: false  # if True, the point cloud from the dataset will be ignored
         N_POINTS: 100_000  # number of random points to be sampled within the scene bounding box

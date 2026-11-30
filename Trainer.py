@@ -9,8 +9,9 @@ from Logging import Logger
 from Methods.Base.GuiTrainer import GuiTrainer
 from Methods.Base.utils import pre_training_callback, training_callback, post_training_callback
 from Methods.FasterGS.Loss import FasterGSLoss
-from Methods.FasterGS.utils import enable_expandable_segments, carve
+from Methods.FasterGS.utils import enable_expandable_segments, carve, GaussianPointCloud
 from Optim.Samplers.DatasetSamplers import DatasetSampler
+from Optim.point_cloud_utils import compute_dense_point_cloud
 
 
 @Framework.Configurable.configure(
@@ -42,6 +43,7 @@ from Optim.Samplers.DatasetSamplers import DatasetSampler
     ),
     USE_RANDOM_BACKGROUND_COLOR=False,  # prevents the model from overfitting to the background color
     MIN_OPACITY_AFTER_TRAINING=1 / 255,
+    USE_DENSE_INITIALIZATION=False,  # if True, dense triangulated points are added to the initialization as in the EDGS paper
     RANDOM_INITIALIZATION=Framework.ConfigParameterList(
         FORCE=False,  # if True, the point cloud from the dataset will be ignored
         N_POINTS=100_000,  # number of random points to be sampled within the scene bounding box
@@ -94,6 +96,9 @@ class FasterGSTrainer(GuiTrainer):
         radius = (1.1 * torch.max(torch.linalg.norm(camera_centers - torch.mean(camera_centers, dim=0), dim=1))).item()
         Logger.log_info(f'training cameras extent: {radius:.2f}')
 
+        initial_scale_multiplier, initial_opacity = 1.0, 0.1
+        if self.USE_MCMC:
+            initial_scale_multiplier, initial_opacity = 0.1, 0.5
         if dataset.point_cloud is not None and not self.RANDOM_INITIALIZATION.FORCE:
             point_cloud = dataset.point_cloud
         else:
@@ -102,7 +107,24 @@ class FasterGSTrainer(GuiTrainer):
             if self.RANDOM_INITIALIZATION.ENABLE_CARVING:
                 positions = carve(positions, dataset, self.RANDOM_INITIALIZATION.CARVING_IN_ALL_FRUSTUMS, self.RANDOM_INITIALIZATION.CARVING_ENFORCE_ALPHA)
             point_cloud = BasicPointCloud(positions)
-        self.model.gaussians.initialize_from_point_cloud(point_cloud, self.USE_MCMC)
+        initial_gaussians = GaussianPointCloud(
+            point_cloud.positions,
+            point_cloud.colors,
+            initial_scale_multiplier=initial_scale_multiplier,
+            initial_opacity=initial_opacity,
+        )
+        if self.USE_DENSE_INITIALIZATION:
+            # dense points are added with scales proportional to their camera distance
+            point_cloud, distances = compute_dense_point_cloud(dataset, load_in_workers=self.DATA.PRELOADING_LEVEL == 0)
+            dense_gaussians = GaussianPointCloud(point_cloud.positions, point_cloud.colors, scales=distances[:, None].repeat(1, 3), initial_scale_multiplier=0.0005, initial_opacity=0.5)
+            initial_gaussians = GaussianPointCloud(
+                torch.cat([initial_gaussians.positions, dense_gaussians.positions]),
+                torch.cat([initial_gaussians.colors, dense_gaussians.colors]),
+                scales=torch.cat([initial_gaussians.scales, dense_gaussians.scales]),
+                opacities=torch.cat([initial_gaussians.opacities, dense_gaussians.opacities]),
+            )
+
+        self.model.gaussians.initialize_from_point_cloud(initial_gaussians)
         self.model.gaussians.training_setup(self, radius)
         if not self.USE_MCMC:
             self.model.gaussians.reset_densification_info(self.DENSIFICATION_USE_ABS_GRAD)

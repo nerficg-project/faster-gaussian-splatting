@@ -12,8 +12,6 @@ __description__ = 'A refactored CUDA implementation of the 3DGS rasterizer.'
 ENABLE_FASTMATH = True  # set to False to disable fast math optimizations (e.g., for debugging)
 ENABLE_NVCC_LINEINFO = False  # set to True for profiling kernels with Nsight Compute (overhead is minimal)
 
-IS_ROCM = torch.version.hip is not None
-
 module_root = Path(__file__).parent.absolute()
 extension_name = module_root.name
 extension_root = module_root / extension_name
@@ -31,14 +29,14 @@ for module in cuda_modules:
     include_dirs.append(str(extension_root / module / 'include'))
 
 # set up compiler flags
-# ROCm builds use C++20, which recent PyTorch releases require
-cxx_std = 'c++20' if IS_ROCM else 'c++17'
-cxx_flags = [f'/std:{cxx_std}' if os.name == 'nt' else f'-std={cxx_std}']
-nvcc_flags = [f'-std={cxx_std}']
+cxx_flags, nvcc_flags = [], []
+if int(torch.__version__.split('.')[0]) < 2:  # torch 1.x defaults to C++14
+    cxx_flags.append('/std:c++17' if os.name == 'nt' else '-std=c++17')
+    nvcc_flags.append('-std=c++17')
 if ENABLE_FASTMATH:
     cxx_flags.append('-O3')
     nvcc_flags.append('-O3')
-    nvcc_flags.append('-ffast-math' if IS_ROCM else '-use_fast_math')
+    nvcc_flags.append('-ffast-math' if torch.version.hip is not None else '-use_fast_math')
 if ENABLE_NVCC_LINEINFO:
     nvcc_flags.append('-lineinfo')
 
