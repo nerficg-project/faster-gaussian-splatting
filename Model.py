@@ -38,6 +38,7 @@ class Gaussians(torch.nn.Module):
         self._densification_info = None
         self.optimizer = None
         self.percent_dense = 0.0
+        self.frame_duration = 0.0
         self.training_cameras_extent = 1.0
         self.lr_spatial_means_scheduler = None
 
@@ -163,13 +164,15 @@ class Gaussians(torch.nn.Module):
             self.active_sh_degree += 1
             self.active_sh_bases = (self.active_sh_degree + 1) ** 2
 
-    def initialize_from_point_cloud(self, point_cloud: BasicPointCloud, min_timestamp: float, max_timestamp: float) -> None:
+    def initialize_from_point_cloud(self, point_cloud: BasicPointCloud, time_range: tuple[float, float], fps: float) -> None:
         """Initializes the model from a point cloud."""
+        # temporal resolution
+        duration_in_seconds = time_range[1] - time_range[0]
+        self.frame_duration = 1 / (fps * duration_in_seconds)  # in normalized time
         # initial means
         spatial_means = point_cloud.positions.cuda()
         n_initial_gaussians = spatial_means.shape[0]
         temporal_means = torch.rand(n_initial_gaussians, 1, dtype=torch.float32, device='cuda') * 1.2 - 0.1  # in [-0.1, 1.1]
-        temporal_means = temporal_means * (max_timestamp - min_timestamp) + min_timestamp
         Logger.log_info(f'number of Gaussians at initialization: {n_initial_gaussians:,}')
         # initial sh coefficients
         if point_cloud.colors is None:
@@ -180,7 +183,7 @@ class Gaussians(torch.nn.Module):
         # initial scales
         distances = compute_root_mean_squared_knn_distances(spatial_means)
         spatial_scales = distances.log()[..., None].repeat(1, 3)
-        initial_temporal_variance = 0.2 * (max_timestamp - min_timestamp)
+        initial_temporal_variance = 0.2 / duration_in_seconds
         initial_temporal_scale_logspace = math.log(math.sqrt(initial_temporal_variance))
         temporal_scales = torch.full((n_initial_gaussians, 1), fill_value=initial_temporal_scale_logspace, dtype=torch.float32, device='cuda')
         # initial rotations
@@ -210,7 +213,7 @@ class Gaussians(torch.nn.Module):
 
         param_groups = [
             {'params': [self._spatial_means], 'lr': training_wrapper.OPTIMIZER.LEARNING_RATE_MEANS_INIT * self.training_cameras_extent, 'name': 'spatial_means'},
-            {'params': [self._temporal_means], 'lr': training_wrapper.OPTIMIZER.LEARNING_RATE_MEANS_INIT * self.training_cameras_extent, 'name': 'temporal_means'},
+            {'params': [self._temporal_means], 'lr': training_wrapper.OPTIMIZER.LEARNING_RATE_TEMPORAL_MEANS * self.frame_duration, 'name': 'temporal_means'},
             {'params': [self._sh_coefficients_0], 'lr': training_wrapper.OPTIMIZER.LEARNING_RATE_SH_COEFFICIENTS_0, 'name': 'sh_coefficients_0'},
             {'params': [self._sh_coefficients_rest], 'lr': training_wrapper.OPTIMIZER.LEARNING_RATE_SH_COEFFICIENTS_REST, 'name': 'sh_coefficients_rest'},
             {'params': [self._opacities], 'lr': training_wrapper.OPTIMIZER.LEARNING_RATE_OPACITIES, 'name': 'opacities'},

@@ -45,6 +45,7 @@ from Optim.Samplers.TorchLoader import get_batch_iterator, get_torch_dataloader
         LEARNING_RATE_MEANS_INIT=0.00016,
         LEARNING_RATE_MEANS_FINAL=0.0000016,
         LEARNING_RATE_MEANS_MAX_STEPS=30_000,
+        LEARNING_RATE_TEMPORAL_MEANS=0.012,  # in frames per step
         LEARNING_RATE_SH_COEFFICIENTS_0=0.0025,
         LEARNING_RATE_SH_COEFFICIENTS_REST=0.000125,  # 0.0025 / 20
         LEARNING_RATE_OPACITIES=0.05,
@@ -88,14 +89,9 @@ class FasterGS4DTrainer(GuiTrainer):
         radius = (1.1 * torch.max(torch.linalg.norm(camera_centers - torch.mean(camera_centers, dim=0), dim=1))).item()
         Logger.log_info(f'training cameras extent: {radius:.2f}')
 
-        timestamps_iterator = (view.timestamp for view in dataset)
-        min_timestamp = max_timestamp = next(timestamps_iterator)
-        for timestamp in timestamps_iterator:
-            if timestamp < min_timestamp:
-                min_timestamp = timestamp
-            elif timestamp > max_timestamp:
-                max_timestamp = timestamp
-        Logger.log_info(f'training temporal extent: {min_timestamp:.2f} to {max_timestamp:.2f}')
+        time_range = getattr(dataset, 'time_range_in_seconds', (0.0, 1.0))
+        fps = getattr(dataset, 'frames_per_second', len(dataset))
+        Logger.log_info(f'training temporal extent: {time_range[0]:.2f} to {time_range[1]:.2f} ({fps:.1f} Hz)')
 
         if dataset.point_cloud is not None and not self.RANDOM_INITIALIZATION.FORCE:
             point_cloud = dataset.point_cloud
@@ -105,7 +101,7 @@ class FasterGS4DTrainer(GuiTrainer):
             if self.RANDOM_INITIALIZATION.ENABLE_CARVING:
                 positions = carve(positions, dataset, self.RANDOM_INITIALIZATION.CARVING_IN_ALL_FRUSTUMS, self.RANDOM_INITIALIZATION.CARVING_ENFORCE_ALPHA)
             point_cloud = BasicPointCloud(positions)
-        self.model.gaussians.initialize_from_point_cloud(point_cloud, min_timestamp, max_timestamp)
+        self.model.gaussians.initialize_from_point_cloud(point_cloud, time_range, fps)
         self.model.gaussians.training_setup(self, radius)
         self.model.gaussians.reset_densification_info()
         if self.model.ppisp is not None:
