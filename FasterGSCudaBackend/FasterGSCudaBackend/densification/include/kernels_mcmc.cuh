@@ -2,6 +2,7 @@
 
 #include "densification_config.h"
 #include "helper_math.h"
+#include <cfloat>
 #include <cstdint>
 #include <cmath>
 
@@ -53,7 +54,7 @@ namespace faster_gs::densification::kernels::mcmc {
         const uint primitive_idx = blockIdx.x * blockDim.x + threadIdx.x;
         if (primitive_idx >= n_primitives) return;
 
-        const float old_opacity = old_opacities[primitive_idx];
+        const float old_opacity = fminf(old_opacities[primitive_idx], 1.0f - FLT_EPSILON);
         const float3 old_scale = old_scales[primitive_idx];
         const int n_samples = clamp(static_cast<int>(n_samples_per_primitive[primitive_idx]), 1, config::mcmc_max_n_samples);
 
