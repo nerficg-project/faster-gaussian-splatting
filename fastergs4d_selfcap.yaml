@@ -113,4 +113,5 @@ DATASET:
     FRAME_INDEX: null  # if set, loads only this frame of the window as a static scene
     TEST_CAMERA: null  # null = test camera from the metadata
     POINTCLOUD_STEP: 0  # static points only
+    FRAME_RATE_FROM_SYNC_OFFSETS: true  # combined frame rate of the training cameras, whose sync offsets interleave their frames
     EVAL_MODE: true
