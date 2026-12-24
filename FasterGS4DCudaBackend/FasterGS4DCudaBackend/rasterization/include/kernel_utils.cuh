@@ -156,15 +156,16 @@ namespace faster_gs::rasterization::kernels {
 
             const uint remaining_tile_count = tile_count_coop - config::n_sequential_threshold;
             const uint n_iterations = div_round_up(remaining_tile_count, warp_size);
+            uint n_contributes = 0;
             for (uint i = 0; i < n_iterations; i++) {
                 const uint instance_idx = i * warp_size + lane_idx + config::n_sequential_threshold;
                 const uint tile_x = min_screen_bounds_coop.x + (instance_idx % screen_bounds_width_coop);
                 const uint tile_y = min_screen_bounds_coop.y + (instance_idx / screen_bounds_width_coop);
                 const bool contributes = instance_idx < tile_count_coop && will_primitive_contribute(mean2d_shifted_coop, conic_coop, tile_x, tile_y, power_threshold_coop);
                 const uint contributes_ballot = warp.ballot(contributes);
-                const uint n_contributes = __popc(contributes_ballot);
-                n_touched_tiles += (current_lane == lane_idx) * n_contributes;
+                n_contributes += __popc(contributes_ballot);
             }
+            if (current_lane == lane_idx) n_touched_tiles += n_contributes;
         }
 
         return n_touched_tiles;
