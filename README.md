@@ -162,13 +162,13 @@ This project is licensed under the Apache License 2.0 (see [LICENSE](LICENSE)).
 If you use this project in your research, please cite our paper:
 
 ```bibtex
-@misc{hahlbohm2026fastergs,
-  title         = {Faster-GS: Analyzing and Improving Gaussian Splatting Optimization},
-  author        = {Florian Hahlbohm and Linus Franke and Martin Eisemann and Marcus Magnor},
-  year          = {2026},
-  eprint        = {2602.09999},
-  archivePrefix = {arXiv},
-  primaryClass  = {cs.CV},
-  url           = {https://arxiv.org/abs/2602.09999},
+@inproceedings{hahlbohm2026fastergs,
+  title     = {{Faster-GS}: Analyzing and Improving Gaussian Splatting Optimization},
+  author    = {Hahlbohm, Florian and Franke, Linus and Eisemann, Martin and Magnor, Marcus},
+  booktitle = {IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  year      = {2026},
+  pages     = {18840--18851},
+  doi       = {10.1109/CVPR54509.2026.01768},
+  url       = {https://fhahlbohm.github.io/faster-gaussian-splatting/}
 }
 ```
